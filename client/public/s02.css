@@ -1,0 +1,17 @@
+
+.starter-template {
+  padding: 2rem 0;
+  margin: 0 auto;
+  max-width: 1000px;
+}
+
+pre {
+  background: #f6f7f9;
+  border: 1px solid #e5e7eb;
+  padding: 12px;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.navbar .navbar-brand { font-weight: 600; }

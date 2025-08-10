@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>S-02: Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="./s02.css" rel="stylesheet" />
+  <script defer src="./dashboard_app.js"></script>
+</head>
+<body>
+  <nav class="navbar navbar-expand-md navbar-dark bg-dark">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="/dashboard.html">Functionality</a>
+      <div class="d-flex text-light small">
+        <span id="whoami" class="me-3"></span>
+        <button id="logoutBtn" class="btn btn-sm btn-outline-light">Logout</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container py-4">
+    <div class="starter-template">
+
+      <!-- Global LB control (optional) -->
+      <div class="d-flex align-items-center mb-3">
+        <label for="globalLb" class="me-2">Load Balancer:</label>
+        <select id="globalLb" class="form-select" style="max-width: 220px;">
+          <option value="">Default (CH)</option>
+          <option value="rr">Round Robin</option>
+          <option value="ch">Consistent Hashing</option>
+        </select>
+        <span id="tokenHint" class="ms-3 text-muted small"></span>
+      </div>
+
+      <!-- STOCKS -->
+      <div class="card mb-4">
+        <div class="card-body">
+          <h5 class="card-title">Stock Comparison</h5>
+          <form id="stocksForm" class="row g-2 align-items-center">
+            <div class="col-sm-3">
+              <input id="symbolA" class="form-control" placeholder="Stock Symbol A" />
+            </div>
+            <div class="col-sm-3">
+              <input id="symbolB" class="form-control" placeholder="Stock Symbol B" />
+            </div>
+            <div class="col-auto">
+              <button class="btn btn-outline-success" type="submit">Compare</button>
+            </div>
+          </form>
+          <pre id="stocksOut" class="mt-2"></pre>
+        </div>
+      </div>
+
+      <!-- WEATHER -->
+      <div class="card mb-4">
+        <div class="card-body">
+          <h5 class="card-title">Weather</h5>
+          <form id="weatherForm" class="row g-2 align-items-center">
+            <div class="col-sm-4">
+              <input id="weatherCity" class="form-control" placeholder="City (e.g., Toronto)" />
+            </div>
+            <div class="col-auto">
+              <button class="btn btn-outline-success" type="submit">Get Weather</button>
+            </div>
+          </form>
+          <pre id="weatherOut" class="mt-2"></pre>
+        </div>
+      </div>
+
+      <!-- USER -->
+      <div class="card mb-4">
+        <div class="card-body">
+          <h5 class="card-title">User Service</h5>
+
+          <form id="createUserForm" class="row g-2 align-items-center">
+            <div class="col-sm-3">
+              <input id="newUserName" class="form-control" placeholder="Name" />
+            </div>
+            <div class="col-sm-4">
+              <input id="newUserEmail" class="form-control" type="email" placeholder="Email" />
+            </div>
+            <div class="col-sm-3">
+              <input id="newUserPassword" class="form-control" type="password" placeholder="Password" />
+            </div>
+            <div class="col-auto">
+              <button class="btn btn-outline-primary" type="submit">Create</button>
+            </div>
+          </form>
+
+          <form id="getUserForm" class="row g-2 align-items-center mt-2">
+            <div class="col-sm-5">
+              <input id="getUserId" class="form-control" placeholder="User ID" />
+            </div>
+            <div class="col-auto">
+              <button class="btn btn-outline-secondary" type="submit">Get User</button>
+            </div>
+          </form>
+
+          <pre id="userOut" class="mt-2"></pre>
+        </div>
+      </div>
+
+      <!-- ECO TRAVEL (Streamlit via LB) -->
+      <div class="card mb-4">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center">
+            <h5 class="card-title mb-0">Eco Travel Calculator</h5>
+            <select id="ecoLb" class="form-select" style="max-width:220px;">
+              <option value="">LB: Default (CH)</option>
+              <option value="rr">LB: Round Robin</option>
+              <option value="ch">LB: Consistent Hashing</option>
+            </select>
+          </div>
+          <p class="text-muted mb-2">
+            The iframe URL is built with your JWT and LB strategy automatically.
+          </p>
+          <div class="ratio ratio-16x9">
+            <iframe id="ecoFrame" src="about:blank" style="border:0;"></iframe>
+          </div>
+          <div id="ecoStatus" class="small text-muted mt-2"></div>
+        </div>
+      </div>
+
+      <!-- REGISTRY SNAPSHOT -->
+      <div class="card">
+        <div class="card-body">
+          <h5 class="card-title">Registry Snapshot</h5>
+          <button id="refreshReg" class="btn btn-outline-dark">Refresh</button>
+          <pre id="regOut" class="mt-2"></pre>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    // -------------------- helpers --------------------
+    const REGISTRY_URL = localStorage.getItem('registryUrl') || 'http://localhost:3000';
+    const whoamiEl = document.getElementById('whoami');
+    const tokenHintEl = document.getElementById('tokenHint');
+    const ecoStatusEl = document.getElementById('ecoStatus');
+
+    function getToken() {
+      return localStorage.getItem('token') || '';
+    }
+
+    function parseJwtUsername(token) {
+      try {
+        const payload = JSON.parse(atob(token.split('.')[1] || ''));
+        return payload.username || payload.usernameCanonical || '';
+      } catch { return ''; }
+    }
+
+    function setWhoAmI() {
+      const t = getToken();
+      whoamiEl.textContent = t ? `Signed in as ${parseJwtUsername(t)}` : 'Not signed in';
+      tokenHintEl.textContent = t ? '' : 'No token yet — please login.';
+    }
+
+    // Try to discover an eco-service URL from the registry (first healthy)
+    async function discoverEcoUrlFromRegistry() {
+      try {
+        const res = await fetch(`${REGISTRY_URL}/services`);
+        const data = await res.json();
+        const list = (data['eco-service'] || []).filter(s => s.status === 'healthy');
+        if (list.length > 0) return list[0].url;
+      } catch (e) {
+        console.warn('Registry lookup failed:', e.message);
+      }
+      return null;
+    }
+
+    // Pick the base URL for the Eco app
+    async function getEcoBaseUrl() {
+      // 1) explicit override in localStorage
+      const manual = localStorage.getItem('ecoBaseUrl');
+      if (manual) return manual;
+
+      // 2) try registry discovery
+      const discovered = await discoverEcoUrlFromRegistry();
+      if (discovered) return discovered;
+
+      // 3) fallback to default
+      return 'http://localhost:8501/';
+    }
+
+    // Build and set iframe src with token & lb
+    async function setEcoFrame() {
+      const frame = document.getElementById('ecoFrame');
+      const lb = (document.getElementById('ecoLb').value ||
+                  document.getElementById('globalLb').value || '').trim();
+
+      const base = await getEcoBaseUrl();
+      const url = new URL(base, window.location.origin);
+      const token = getToken();
+
+      if (token) url.searchParams.set('token', token);
+      if (lb)    url.searchParams.set('lb', lb);
+
+      frame.src = url.toString();
+      ecoStatusEl.textContent = `Eco base: ${base} ${token ? '• token attached' : '• no token'}` +
+                                `${lb ? ' • lb=' + lb : ''}`;
+    }
+
+    // Keep iframe updated when token changes in another tab / after login
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'token') { setWhoAmI(); setEcoFrame(); }
+      if (e.key === 'ecoBaseUrl') setEcoFrame();
+      if (e.key === 'lbStrategy') {
+        const v = localStorage.getItem('lbStrategy') || '';
+        document.getElementById('globalLb').value = v;
+        setEcoFrame();
+      }
+    });
+
+    // Wire up LB selectors
+    document.getElementById('globalLb').addEventListener('change', (e) => {
+      localStorage.setItem('lbStrategy', e.target.value || '');
+      setEcoFrame();
+    });
+    document.getElementById('ecoLb').addEventListener('change', setEcoFrame);
+
+    // Logout button
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      localStorage.removeItem('token');
+      setWhoAmI();
+      setEcoFrame();
+    });
+
+    // Registry snapshot
+    document.getElementById('refreshReg').addEventListener('click', async () => {
+      try {
+        const r = await fetch(`${REGISTRY_URL}/services`);
+        const j = await r.json();
+        document.getElementById('regOut').textContent = JSON.stringify(j, null, 2);
+      } catch (e) {
+        document.getElementById('regOut').textContent = 'Failed to load registry: ' + e.message;
+      }
+    });
+
+    // Initial boot
+    (async function init() {
+      // adopt pre-set LB (if any)
+      const savedLb = localStorage.getItem('lbStrategy') || '';
+      if (savedLb) document.getElementById('globalLb').value = savedLb;
+      setWhoAmI();
+      await setEcoFrame();
+      // optionally auto-load registry snapshot
+      document.getElementById('refreshReg').click();
+    })();
+  </script>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Service Registry Dashboard</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 2rem;
+    }
+    input, button {
+      margin: 5px;
+      padding: 5px;
+    }
+    .form-section {
+      margin-bottom: 20px;
+      padding: 10px;
+      border: 1px solid #ccc;
+    }
+    pre {
+      background: #f4f4f4;
+      padding: 10px;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin-top: 10px;
+    }
+    td, th {
+      border: 1px solid #ccc;
+      padding: 8px;
+    }
+    .healthy {
+      color: green;
+      font-weight: bold;
+    }
+    .unhealthy {
+      color: red;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <h1>Service Registry Dashboard</h1>
+
+  <!-- Register -->
+  <div class="form-section">
+    <h3>Register a Service</h3>
+    <input id="reg-type" placeholder="Service Type (e.g. weather-service)" />
+    <input id="reg-url" placeholder="Service URL (e.g. http://localhost:5000)" />
+    <button onclick="registerService()">Register</button>
+  </div>
+
+  <!-- Deregister -->
+  <div class="form-section">
+    <h3>Deregister a Service</h3>
+    <input id="dereg-type" placeholder="Service Type" />
+    <input id="dereg-id" placeholder="Service ID" />
+    <button onclick="deregisterService()">Deregister</button>
+  </div>
+
+  <!-- View Raw Output -->
+  <div class="form-section">
+    <h3>Raw Service JSON</h3>
+    <button onclick="viewServices()">Refresh JSON</button>
+    <pre id="services-output">Click "Refresh JSON" to see raw output</pre>
+  </div>
+
+  <!-- Health Monitor Table -->
+  <div class="form-section">
+    <h3>Live Health Status</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Service Type</th>
+          <th>Instance ID</th>
+          <th>Status</th>
+          <th>Last Seen</th>
+        </tr>
+      </thead>
+      <tbody id="health-table-body"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const baseURL = 'http://localhost:3000';
+
+    async function registerService() {
+      const type = document.getElementById('reg-type').value.trim();
+      const url = document.getElementById('reg-url').value.trim();
+
+      if (!type || !url) {
+        alert('Please provide both type and URL.');
+        return;
+      }
+
+      try {
+        const res = await fetch(`${baseURL}/register`, {
+          method: 'POST',
+          headers: { "Content-Type": 'application/json' },
+          body: JSON.stringify({ type, url })
+        });
+        const data = await res.json();
+        alert(`Registered! ID: ${data.id || data.message}`);
+      } catch (err) {
+        alert('Registration failed: ' + err.message);
+      }
+    }
+
+    function deregisterService() {
+      const type = document.getElementById('dereg-type').value.trim();
+      const id = document.getElementById('dereg-id').value.trim();
+
+      if (!type || !id) {
+        alert('Please provide both type and ID.');
+        return;
+      }
+
+      fetch(`${baseURL}/deregister`, {
+        method: 'POST',
+        headers: { "Content-Type": 'application/json' },
+        body: JSON.stringify({ type, id })
+      })
+        .then(res => res.json())
+        .then(k => alert(`Deregistered! ${k.message || k.id}`))
+        .catch(err => alert('Deregistration failed: ' + err.message));
+    }
+
+    async function viewServices() {
+      const res = await fetch(`${baseURL}/services`);
+      const data = await res.json();
+      document.getElementById('services-output').textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function updateHealthTable() {
+      try {
+        const res = await fetch(`${baseURL}/services`);
+        const data = await res.json();
+        const tbody = document.getElementById('health-table-body');
+        tbody.innerHTML = '';
+
+        for (const [type, instances] of Object.entries(data)) {
+          for (const inst of instances) {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+              <td>${type}</td>
+              <td>${inst.id}</td>
+              <td class="${inst.status === 'healthy' ? 'healthy' : 'unhealthy'}">${inst.status}</td>
+              <td>${inst.lastSeen}</td>
+            `;
+            tbody.appendChild(row);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load health data:', err);
+      }
+    }
+
+    // Initial + periodic refresh
+    updateHealthTable();
+    setInterval(updateHealthTable, 1000);
+  </script>
+</body>
+</html>
